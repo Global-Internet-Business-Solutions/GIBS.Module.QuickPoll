@@ -1,0 +1,227 @@
+@using GIBS.Module.QuickPoll.Services
+@using GIBS.Module.QuickPoll.Models
+@using System.Linq
+@using Microsoft.JSInterop
+
+@namespace GIBS.Module.QuickPoll
+@inherits ModuleBase
+@inject IQuickPollService QuickPollService
+@inject NavigationManager NavigationManager
+@inject IStringLocalizer<Index> Localizer
+@inject IJSRuntime JS
+
+@if (_QuickPolls == null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <ActionLink Action="Add" Security="SecurityAccessLevel.Edit" Text="Add QuickPoll" ResourceKey="Add" />
+    <br />
+
+    @foreach (var poll in _QuickPolls.OrderByDescending(p => p.CreatedOn))
+    {
+        if (poll.IsActive)
+        {
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h4>@poll.Question</h4>
+                </div>
+                <div class="card-body">
+                    @{
+                        var now = DateTime.UtcNow.ToLocalTime();
+                        var hasVoted = _userVotes.ContainsKey(poll.PollId) && _userVotes[poll.PollId];
+                        var hasStarted = !poll.StartDateTime.HasValue || now >= poll.StartDateTime.Value;
+                        var hasEnded = poll.EndDateTime.HasValue && now > poll.EndDateTime.Value;
+                        var canVote = poll.IsActive && hasStarted && !hasEnded;
+                    }
+
+                    @if (hasVoted || hasEnded)
+                    {
+                        <!-- Results View -->
+                        <h5>Results</h5>
+                        @if (poll.Options != null)
+                        {
+                            var totalVotes = poll.Options.Sum(o => o.VoteCount);
+                            foreach (var option in poll.Options.OrderBy(o => o.ViewOrder))
+                            {
+                                var percentage = totalVotes > 0 ? (double)option.VoteCount / totalVotes * 100 : 0;
+                                <div class="mb-2">
+                                    <strong>@option.OptionText</strong>
+                                    <div class="progress"  style="height: 30px;">
+                                        <div class="progress-bar"
+                                             role="progressbar"
+                                             style="width: @(percentage.ToString("0"))%;"
+                                             aria-valuenow="@option.VoteCount"
+                                             aria-valuemin="0"
+                                             aria-valuemax="@totalVotes">
+                                            @option.VoteCount (@percentage.ToString("0")%)
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                    else if (canVote)
+                    {
+                        <!-- Voting View -->
+                        <div class="form-group">
+                            @foreach (var option in poll.Options.OrderBy(o => o.ViewOrder))
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="@("poll_" + poll.PollId)" id="@("option_" + option.OptionId)"
+                                           checked="@(_selections.ContainsKey(poll.PollId) && _selections[poll.PollId] == option.OptionId)"
+                                           @onchange="@(() => SelectOption(poll.PollId, option.OptionId))">
+                                    <label class="form-check-label" for="@("option_" + option.OptionId)">
+                                        @option.OptionText
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                        <button class="btn btn-primary mt-2" @onclick="@(() => CastVote(poll.PollId))" disabled="@(!_selections.ContainsKey(poll.PollId))">
+                            Vote
+                        </button>
+                    }
+                    else if (!hasStarted)
+                    {
+                        <p class="text-muted">Voting has not yet begun. Please check back after @poll.StartDateTime.Value.ToLocalTime().ToString("g").</p>
+                    }
+                    else
+                    {
+                        // Fallback for other inactive states
+                        <p class="text-muted">This poll is not currently active.</p>
+                    }
+                </div>
+
+
+                <div class="card-footer text-muted">
+                    <ActionLink Action="Edit" Parameters="@($"id=" + poll.PollId.ToString())" Text="Edit Poll" ResourceKey="Edit" Security="SecurityAccessLevel.Edit" />
+                    <ActionDialog Header="Delete QuickPoll" Message="Are You Sure You Wish To Delete This QuickPoll?" Action="Delete" Security="SecurityAccessLevel.Edit" Class="btn btn-danger btn-sm float-end" OnClick="@(async () => await Delete(poll))" ResourceKey="Delete" Id="@poll.PollId.ToString()" />
+                </div>
+
+            </div>
+        }
+    }
+
+    @if (_QuickPolls.Count == 0)
+    {
+        <p>@Localizer["Message.DisplayNone"]</p>
+    }
+}
+
+@code {
+
+    public override SecurityAccessLevel SecurityAccessLevel => SecurityAccessLevel.Edit;
+    public override bool UseAdminContainer => false;
+    public override string RenderMode => RenderModes.Interactive;
+
+
+    public override List<Resource> Resources => new List<Resource>()
+    {
+        new Resource { ResourceType = ResourceType.Stylesheet, Url = "_content/GIBS.Module.QuickPoll/Module.css?v=1.0.5" },
+        new Resource { ResourceType = ResourceType.Script, Level = ResourceLevel.Site, Url = "_content/GIBS.Module.QuickPoll/Module.js?v=1.7" }
+
+    };
+
+
+    List<QuickPoll> _QuickPolls;
+    Dictionary<int, bool> _userVotes = new Dictionary<int, bool>();
+    Dictionary<int, int> _selections = new Dictionary<int, int>();
+    string _fingerprint = "unknown";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            try
+            {
+                _fingerprint = await JS.InvokeAsync<string>("GIBS.QuickPoll.getFingerprint");
+            }
+            catch (Exception jsEx)
+            {
+                await logger.LogError(jsEx, "Error generating fingerprint");
+            }
+            await LoadPolls();
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Loading QuickPoll {Error}", ex.Message);
+            AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+        }
+    }
+
+    // protected override async Task OnAfterRenderAsync(bool firstRender)
+    // {
+
+    //     await base.OnAfterRenderAsync(firstRender);
+
+
+    // }
+
+    private async Task LoadPolls()
+    {
+        _QuickPolls = await QuickPollService.GetQuickPollsAsync(ModuleState.ModuleId);
+
+        foreach (var poll in _QuickPolls)
+        {
+            var hasVoted = await QuickPollService.HasUserVotedAsync(poll.PollId, ModuleState.ModuleId, _fingerprint);
+            _userVotes[poll.PollId] = hasVoted;
+
+            if (hasVoted || (poll.EndDateTime.HasValue && DateTime.UtcNow > poll.EndDateTime.Value))
+            {
+                // Refresh options to get latest counts if user has voted or poll has ended
+                poll.Options = await QuickPollService.GetResultsAsync(poll.PollId, ModuleState.ModuleId);
+            }
+        }
+    }
+
+    private void SelectOption(int pollId, int optionId)
+    {
+        _selections[pollId] = optionId;
+        StateHasChanged();
+    }
+
+    private async Task CastVote(int pollId)
+    {
+        if (_selections.ContainsKey(pollId))
+        {
+            try
+            {
+                var vote = new PollVote
+                {
+                    OptionId = _selections[pollId],
+                    Fingerprint = _fingerprint
+                    // UserId/IP are handled by Server
+                };
+
+                await QuickPollService.AddVoteAsync(vote, ModuleState.ModuleId);
+                await logger.LogInformation("QuickPoll Vote Added {PollId} {OptionId}", pollId, vote.OptionId);
+
+                // Reload to show results
+                await LoadPolls();
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                await logger.LogError(ex, "Error Casting Vote {Error}", ex.Message);
+                AddModuleMessage("Error casting vote. You may have already voted.", MessageType.Error);
+            }
+        }
+    }
+
+    private async Task Delete(QuickPoll QuickPoll)
+    {
+        try
+        {
+            await QuickPollService.DeleteQuickPollAsync(QuickPoll.PollId, ModuleState.ModuleId);
+            await logger.LogInformation("QuickPoll Deleted {QuickPoll}", QuickPoll);
+            await LoadPolls();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Deleting QuickPoll {QuickPoll} {Error}", QuickPoll, ex.Message);
+            AddModuleMessage(Localizer["Message.DeleteError"], MessageType.Error);
+        }
+    }
+}

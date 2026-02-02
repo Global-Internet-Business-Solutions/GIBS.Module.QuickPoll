@@ -1,0 +1,294 @@
+@using Oqtane.Modules.Controls
+@using GIBS.Module.QuickPoll.Services
+@using GIBS.Module.QuickPoll.Models
+
+@namespace GIBS.Module.QuickPoll
+@inherits ModuleBase
+@inject IQuickPollService QuickPollService
+@inject NavigationManager NavigationManager
+@inject IStringLocalizer<Edit> Localizer
+
+@if (_view == "list")
+{
+    <ActionLink Action="Add" Security="SecurityAccessLevel.Edit" Text="Create QuickPoll" Class="btn btn-primary" OnClick="@(() => Add())" />
+    <br />
+    <br />
+    @if (_quickPolls == null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else if (_quickPolls.Count != 0)
+    {
+        <Pager Items="@_quickPolls">
+            <Header>
+            <th style="width: 1px;">&nbsp;</th>
+            <th style="width: 1px;">&nbsp;</th>
+            <th>@Localizer["Name"]</th>
+            <th>Question</th>
+            <th>Active</th>
+            </Header>
+            <Row>
+                <td><ActionLink Action="Edit" Security="SecurityAccessLevel.Edit" Parameters="@($"id={context.PollId}")" ResourceKey="Edit" /></td>
+                <td><ActionDialog Header="Delete QuickPoll" Message="Are You Sure You Wish To Delete This QuickPoll?" Action="Delete" Security="SecurityAccessLevel.Edit" Class="btn btn-danger" OnClick="@(async () => await Delete(context))" ResourceKey="Delete" Id="@context.PollId.ToString()" /></td>
+                <td>@context.Name</td>
+                <td>@context.Question</td>
+                <td>@context.IsActive</td>
+            </Row>
+        </Pager>
+    }
+    else
+    {
+        <p>@Localizer["Message.DisplayNone"]</p>
+    }
+}
+else
+{
+    <form @ref="form" class="@(validated ? " was-validated" : "needs-validation")" novalidate>
+        <div class="container">
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="name" HelpText="Enter a name" ResourceKey="Name">Name: </Label>
+                <div class="col-sm-9">
+                    <input id="name" class="form-control" @bind="@_quickPoll.Name" required />
+                </div>
+            </div>
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="question" HelpText="Enter a question" ResourceKey="Question">Question: </Label>
+                <div class="col-sm-9">
+                    <input id="question" class="form-control" @bind="@_quickPoll.Question" required />
+                </div>
+            </div>
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="active" HelpText="Is Active" ResourceKey="IsActive">Active: </Label>
+                <div class="col-sm-9">
+                    <input id="active" type="checkbox" @bind="@_quickPoll.IsActive" />
+                </div>
+            </div>
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="anonymous" HelpText="Allow Anonymous" ResourceKey="AllowAnonymous">Allow Anonymous: </Label>
+                <div class="col-sm-9">
+                    <input id="anonymous" type="checkbox" @bind="@_quickPoll.AllowAnonymous" />
+                </div>
+            </div>
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="startdate" HelpText="Leave blank for the poll to start immediately" ResourceKey="StartDateTime">Start Date/Time: </Label>
+                <div class="col-sm-9">
+                    <input id="startdate" type="datetime-local" class="form-control" @bind="@_quickPoll.StartDateTime" />
+                </div>
+            </div>
+            <div class="row mb-1 align-items-center">
+                <Label Class="col-sm-3" For="enddate" HelpText="Leave blank for the poll to never expire" ResourceKey="EndDateTime">End Date/Time: </Label>
+                <div class="col-sm-9">
+                    <input id="enddate" type="datetime-local" class="form-control" @bind="@_quickPoll.EndDateTime" />
+                </div>
+            </div>
+
+            <hr />
+            <h5>Options</h5>
+            <table class="table table-borderless">
+                <thead>
+                    <tr>
+                        <th>Option Text</th>
+                        <th style="width: 100px;">Order</th>
+                        <th style="width: 10px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var option in _quickPoll.Options.OrderBy(item => item.ViewOrder).ToList())
+                    {
+                        <tr>
+                            <td><input class="form-control" @bind="@option.OptionText" required /></td>
+                            <td><input type="number" class="form-control" @bind="@option.ViewOrder" required /></td>
+                            <td><button type="button" class="btn btn-danger" @onclick="@(() => RemoveOption(option))">X</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button type="button" class="btn btn-secondary" @onclick="AddOption">Add Option</button>
+        </div>
+        <br />
+        <button type="button" class="btn btn-success" @onclick="Save">@Localizer["Save"]</button>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">@Localizer["Cancel"]</button>
+        <br /><br />
+        @if (_id != 0)
+        {
+            <AuditInfo CreatedBy="@_quickPoll.CreatedBy" CreatedOn="@_quickPoll.CreatedOn" ModifiedBy="@_quickPoll.ModifiedBy" ModifiedOn="@_quickPoll.ModifiedOn"></AuditInfo>
+        }
+    </form>
+}
+
+@code {
+    public override SecurityAccessLevel SecurityAccessLevel => SecurityAccessLevel.Edit;
+    public override bool UseAdminContainer => false;
+    public override string RenderMode => RenderModes.Interactive;
+
+    public override string Actions => "Add,Edit";
+
+    public override string Title => "Manage QuickPoll";
+
+    public override List<Resource> Resources => new List<Resource>()
+    {
+        new Stylesheet("_content/GIBS.Module.QuickPoll/Module.css")
+    };
+
+    private ElementReference form;
+    private bool validated = false;
+    private string _view = "list";
+    private int _id = 0;
+
+    private List<QuickPoll> _quickPolls;
+    private QuickPoll _quickPoll = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (PageState.Action == "Edit" && PageState.QueryString.ContainsKey("id"))
+            {
+                if (int.TryParse(PageState.QueryString["id"], out _id))
+                {
+                    _quickPoll = await QuickPollService.GetQuickPollAsync(_id, ModuleState.ModuleId);
+                    if (_quickPoll != null)
+                    {
+                        if (_quickPoll.Options == null) _quickPoll.Options = new List<PollOption>();
+                        _view = "edit";
+                    }
+                    else
+                    {
+                        AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+                        _view = "list"; // return to list if item not found
+                        await LoadList();
+                    }
+                }
+            }
+            else if (PageState.Action == "Add")
+            {
+                Add();
+            }
+            else
+            {
+                await LoadList();
+            }
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Initializing QuickPoll Edit Page {Error}", ex.Message);
+            AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+        }
+    }
+
+    private async Task LoadList()
+    {
+        try
+        {
+            _quickPolls = await QuickPollService.GetQuickPollsAsync(ModuleState.ModuleId);
+            _view = "list";
+            _id = 0; // Reset id
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Loading QuickPolls {Error}", ex.Message);
+            AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+        }
+    }
+
+    private void Add()
+    {
+        _id = 0;
+        _quickPoll = new QuickPoll { ModuleId = ModuleState.ModuleId, IsActive = true, Options = new List<PollOption>() };
+        _view = "edit";
+        validated = false;
+    }
+
+    private async Task EditPoll(QuickPoll item)
+    {
+        try
+        {
+            if (item == null) return; // Guard against null item
+
+            _id = item.PollId;
+            _quickPoll = await QuickPollService.GetQuickPollAsync(_id, ModuleState.ModuleId);
+
+            if (_quickPoll != null) // Ensure the poll was loaded successfully
+            {
+                if (_quickPoll.Options == null)
+                {
+                    _quickPoll.Options = new List<PollOption>();
+                }
+                _view = "edit";
+                validated = false;
+            }
+            else
+            {
+                AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Loading QuickPoll {QuickPollId} {Error}", item?.PollId, ex.Message);
+            AddModuleMessage(Localizer["Message.LoadError"], MessageType.Error);
+        }
+    }
+
+    private async Task Delete(QuickPoll QuickPoll)
+    {
+        try
+        {
+            await QuickPollService.DeleteQuickPollAsync(QuickPoll.PollId, ModuleState.ModuleId);
+            await logger.LogInformation("QuickPoll Deleted {QuickPoll}", QuickPoll);
+            await LoadList();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Deleting QuickPoll {QuickPoll} {Error}", QuickPoll, ex.Message);
+            AddModuleMessage(Localizer["Message.DeleteError"], MessageType.Error);
+        }
+    }
+
+    private void AddOption()
+    {
+        _quickPoll.Options.Add(new PollOption { ViewOrder = _quickPoll.Options.Count + 1 });
+    }
+
+    private void RemoveOption(PollOption option)
+    {
+        _quickPoll.Options.Remove(option);
+    }
+
+    private void Cancel()
+    {
+        NavigationManager.NavigateTo(NavigateUrl());
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            validated = true;
+            var interop = new Oqtane.UI.Interop(JSRuntime);
+            if (await interop.FormValid(form))
+            {
+                if (_id == 0)
+                {
+                    _quickPoll = await QuickPollService.AddQuickPollAsync(_quickPoll);
+                    await logger.LogInformation("QuickPoll Added {QuickPoll}", _quickPoll);
+                }
+                else
+                {
+                    _quickPoll = await QuickPollService.UpdateQuickPollAsync(_quickPoll);
+                    await logger.LogInformation("QuickPoll Updated {QuickPoll}", _quickPoll);
+                }
+                NavigationManager.NavigateTo(NavigateUrl());
+            }
+            else
+            {
+                AddModuleMessage(Localizer["Message.SaveValidation"], MessageType.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            await logger.LogError(ex, "Error Saving QuickPoll {Error}", ex.Message);
+            AddModuleMessage(Localizer["Message.SaveError"], MessageType.Error);
+        }
+    }
+}
