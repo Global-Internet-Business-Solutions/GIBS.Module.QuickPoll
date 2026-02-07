@@ -1,4 +1,4 @@
-/* Module Script */
+/* Module   Script */
 var GIBS = GIBS || {};
 
 GIBS.QuickPoll = {
