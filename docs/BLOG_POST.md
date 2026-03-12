@@ -1,6 +1,6 @@
 # Introducing GIBS.Module.QuickPoll: A Powerful Polling Solution for Oqtane
 
-**Published**: 2024 | **Author**: GIBS Development Team | **Reading Time**: 8 minutes
+**Published**: 2026 | **Author**: GIBS Development Team | **Reading Time**: 8 minutes
 
 ---
 
