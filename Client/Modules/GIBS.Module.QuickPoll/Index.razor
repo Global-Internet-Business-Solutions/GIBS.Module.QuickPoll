@@ -10,12 +10,15 @@
 @inject IStringLocalizer<Index> Localizer
 @inject IJSRuntime JS
 
+
 @if (_QuickPolls == null)
 {
     <p><em>Loading...</em></p>
 }
 else
 {
+    
+    
     <ActionLink Action="Add" Security="SecurityAccessLevel.Edit" Text="Add QuickPoll" ResourceKey="Add" />
     <br />
 

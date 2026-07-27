@@ -9,9 +9,9 @@ namespace GIBS.Module.QuickPoll
         {
             Name = "QuickPoll",
             Description = "Quick Poll module supports both registered and anonymous users",
-            Version = "1.0.1",
+            Version = "10.0.2",
             ServerManagerType = "GIBS.Module.QuickPoll.Manager.QuickPollManager, GIBS.Module.QuickPoll.Server.Oqtane",
-            ReleaseVersions = "1.0.0,1.0.1",
+            ReleaseVersions = "1.0.0,1.0.1,10.0.2",
             Dependencies = "GIBS.Module.QuickPoll.Shared.Oqtane",
             PackageName = "GIBS.Module.QuickPoll" 
         };
