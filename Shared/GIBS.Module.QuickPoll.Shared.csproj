@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>    
-    <Version>10.0.2</Version>
+    <Version>10.2.6</Version>
     <Product>GIBS.Module.QuickPoll</Product>
     <Authors>GIBS</Authors>
     <Company>GIBS</Company>
@@ -16,12 +16,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="Oqtane.Shared"><HintPath>..\..\oqtane.framework-6.2.1-Source\Oqtane.Server\bin\Debug\net9.0\Oqtane.Shared.dll</HintPath></Reference>
+    <Reference Include="Oqtane.Shared"><HintPath>..\..\oqtane.framework-6.2.1-Source\Oqtane.Server\bin\Debug\net10.0\Oqtane.Shared.dll</HintPath></Reference>
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="System.ComponentModel.Annotations" Version="5.0.0" />
-    <PackageReference Include="Oqtane.Shared" Version="10.2.3" />
+    <PackageReference Include="Oqtane.Shared" Version="10.2.6" />
   </ItemGroup>  
 
 </Project>

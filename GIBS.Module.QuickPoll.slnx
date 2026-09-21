@@ -1,13 +1,13 @@
 <Solution>
   <Folder Name="/_Oqtane/">
     <Project Path="../oqtane.framework-6.2.1-Source/Oqtane.Client/Oqtane.Client.csproj">
-      <Build Solution="Debug|*" Project="false" />
+      <Build Project="false" />
     </Project>
     <Project Path="../oqtane.framework-6.2.1-Source/Oqtane.Server/Oqtane.Server.csproj">
       <Build Project="false" />
     </Project>
     <Project Path="../oqtane.framework-6.2.1-Source/Oqtane.Shared/Oqtane.Shared.csproj">
-      <Build Solution="Debug|*" Project="false" />
+      <Build Project="false" />
     </Project>
   </Folder>
   <Project Path="Client/GIBS.Module.QuickPoll.Client.csproj" />
