@@ -14,8 +14,8 @@ A comprehensive polling module for [Oqtane](https://oqtane.org/) that enables si
 
 ## Requirements
 
-- **Oqtane**: 6.2.1 or later
-- **.NET**: .NET 9 or later
+- **Oqtane**: 11.0.0 or later
+- **.NET**: .NET 11 or later
 - **Database**: Compatible with any database supported by Oqtane
 
 ## Installation
@@ -120,7 +120,7 @@ The module uses **browser fingerprinting** to uniquely identify voters and preve
 ### Prerequisites
 
 - Visual Studio 2022 or later
-- .NET 9 SDK
+- .NET 11 SDK
 - Git
 
 ### Building
